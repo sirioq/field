@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Field Line Explorer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display:ital@0;1&display=swap');
+
+:root {
+  --bg: #fafaf8;
+  --white: #ffffff;
+  --border: #e8e6e1;
+  --border-focus: #b5a898;
+  --text: #2c2825;
+  --muted: #9a9189;
+  --soft: #f2f0ec;
+  --accent: #f77e9d;
+  --accent-dark: #d45f7f;
+  --accent-bg: #fef0f4;
+  --accent-border: rgba(247,126,157,0.35);
+  --blue: #4a7fc1;
+  --blue-bg: #eef3fb;
+  --green: #4a9e6e;
+  --red: #c14a4a;
+  --red-bg: #fdeaea;
+  --orange: #e07b39;
+  --shadow-sm: 0 1px 3px rgba(44,40,37,0.08), 0 4px 16px rgba(44,40,37,0.04);
+  --shadow-md: 0 2px 8px rgba(44,40,37,0.1), 0 8px 24px rgba(44,40,37,0.06);
+  --radius: 8px;
+
+  --positive: var(--red);
+  --positive-bg: var(--red-bg);
+  --negative: var(--blue);
+  --negative-bg: var(--blue-bg);
+  --grid-line: rgba(44,40,37,0.05);
+  --grid-line-strong: rgba(44,40,37,0.12);
+  --line-color: rgba(44,40,37,0.38);
+  --arrow-color: rgba(44,40,37,0.55);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+header {
+  background: var(--white);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.logo {
+  width: 30px; height: 30px;
+  background: var(--accent);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; flex-shrink: 0;
+}
+header h1 {
+  font-family: 'DM Serif Display', serif;
+  font-size: 1.25rem; font-weight: 400;
+}
+header p.subtitle {
+  font-size: 0.78rem; color: var(--muted); margin-left: 2px;
+}
+
+/* ── Layout ── */
+.app {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  flex: 1;
+  min-height: 0;
+  height: calc(100vh - 63px);
+}
+
+/* ── Sidebar ── */
+.sidebar {
+  background: var(--white);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.panel {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.panel-title {
+  font-size: 0.63rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.field { margin-bottom: 12px; }
+.field:last-child { margin-bottom: 0; }
+.field label {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.field label .field-val {
+  font-size: 0.78rem; font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Toggle buttons (sign selector) */
+.toggle-group { display: flex; gap: 5px; margin-bottom: 12px; }
+.toggle-btn {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--border);
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+  user-select: none;
+}
+.toggle-btn:hover { border-color: var(--border-focus); color: var(--text); background: var(--white); }
+.toggle-btn.active-pos { background: var(--positive-bg); border-color: var(--positive); color: var(--positive); }
+.toggle-btn.active-neg { background: var(--negative-bg); border-color: var(--negative); color: var(--negative); }
+
+/* Range slider */
+input[type=range] {
+  width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--soft);
+  outline: none;
+  margin: 4px 0 2px 0;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--white);
+  box-shadow: 0 1px 3px rgba(44,40,37,0.25);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-thumb {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--white);
+  box-shadow: 0 1px 3px rgba(44,40,37,0.25);
+  cursor: pointer;
+}
+
+.preview-wrap { display: flex; align-items: center; justify-content: center; padding: 12px 0 2px 0; }
+.preview-charge {
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 14px; color: white;
+  transition: width .1s, height .1s, background .1s;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Buttons */
+.btn {
+  padding: 8px 14px; border-radius: var(--radius);
+  font-family: 'DM Sans', sans-serif; font-size: 0.8rem; font-weight: 500;
+  cursor: pointer; border: 1.5px solid transparent;
+  transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 5px;
+  white-space: nowrap; width: 100%;
+}
+.btn-primary { background: var(--accent); color: white; border-color: var(--accent); }
+.btn-primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+.btn-ghost { background: transparent; color: var(--muted); border-color: var(--border); }
+.btn-ghost:hover { border-color: var(--border-focus); color: var(--text); background: var(--soft); }
+.btn-del { background: transparent; color: var(--muted); border-color: var(--border); }
+.btn-del:hover { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+
+.instructions { font-size: 0.78rem; color: var(--muted); line-height: 1.7; }
+.instructions b { color: var(--text); font-weight: 600; }
+
+/* ── Chart / canvas area ── */
+.chart-area {
+  display: flex; flex-direction: column;
+  padding: 20px 24px; gap: 12px;
+  overflow: hidden; background: var(--bg);
+}
+.chart-top {
+  display: flex; align-items: center;
+  justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.stats-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pill {
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: 20px; padding: 4px 12px;
+  display: flex; align-items: center; gap: 6px;
+  box-shadow: var(--shadow-sm); flex-shrink: 0;
+}
+.pill-label {
+  font-size: 0.6rem; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+.pill-value { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.chart-card {
+  flex: 1; background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 14px; padding: 4px;
+  box-shadow: var(--shadow-md);
+  min-height: 0; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+.chart-card canvas { width: 100% !important; height: 100% !important; border-radius: 11px; cursor: crosshair; }
+
+.empty-state {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  display: flex; flex-direction: column;
+  align-items: center; gap: 8px;
+  color: var(--muted); text-align: center;
+  pointer-events: none;
+}
+.empty-icon {
+  width: 52px; height: 52px; background: var(--soft);
+  border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 20px; margin-bottom: 4px;
+}
+.empty-state h3 {
+  font-family: 'DM Serif Display', serif;
+  font-size: 1rem; font-weight: 400; color: var(--text);
+}
+.empty-state p { font-size: 0.76rem; max-width: 200px; line-height: 1.5; }
+
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚡</div>
+  <h1>Field Line Explorer</h1>
+  <p class="subtitle">— place point charges, see the field respond</p>
+</header>
+
+<div class="app">
+
+  <div class="sidebar">
+
+    <div class="panel">
+      <div class="panel-title">New charge</div>
+      <div class="toggle-group">
+        <div class="toggle-btn" id="signPos">+ Positive</div>
+        <div class="toggle-btn" id="signNeg">− Negative</div>
+      </div>
+      <div class="field">
+        <label>Magnitude <span class="field-val" id="magVal">3</span></label>
+        <input type="range" id="magSlider" min="1" max="5" step="1" value="3">
+      </div>
+      <div class="preview-wrap"><div class="preview-charge" id="previewCharge"></div></div>
+    </div>
+
+    <div class="panel" id="selectedPanel" style="display:none;">
+      <div class="panel-title">Selected charge</div>
+      <div class="toggle-group">
+        <div class="toggle-btn" id="selSignPos">+ Positive</div>
+        <div class="toggle-btn" id="selSignNeg">− Negative</div>
+      </div>
+      <div class="field">
+        <label>Magnitude <span class="field-val" id="selMagVal">3</span></label>
+        <input type="range" id="selMagSlider" min="1" max="5" step="1" value="3">
+      </div>
+      <div style="height:6px;"></div>
+      <button class="btn btn-del" id="removeBtn">Remove this charge</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Field lines</div>
+      <div class="field">
+        <label>Density <span class="field-val" id="densityVal">1.0×</span></label>
+        <input type="range" id="densitySlider" min="0.5" max="2.5" step="0.1" value="1">
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">How to use</div>
+      <div class="instructions">
+        <b>Click</b> an empty spot on the grid to place a charge.<br><br>
+        <b>Drag</b> a charge to move it.<br><br>
+        <b>Click</b> a charge to select, edit, or remove it.
+      </div>
+    </div>
+
+    <div class="panel" style="border-bottom:none;">
+      <button class="btn btn-ghost" id="clearBtn">Clear grid</button>
+    </div>
+
+  </div>
+
+  <div class="chart-area">
+    <div class="chart-top">
+      <div class="stats-row">
+        <div class="pill"><span class="pill-label">Charges</span><span class="pill-value" id="statCount">0</span></div>
+        <div class="pill"><span class="pill-label">Net charge</span><span class="pill-value" id="statNet">0</span></div>
+      </div>
+    </div>
+    <div class="chart-card" id="chartCard">
+      <canvas id="canvas"></canvas>
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">⚡</div>
+        <h3>No charges yet</h3>
+        <p>Click anywhere on the grid to place your first point charge.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const chartCard = document.getElementById('chartCard');
+  const emptyState = document.getElementById('emptyState');
+
+  const GRID_SPACING = 34;
+  const CHARGE_BASE_R = 9;
+  const CHARGE_PER_MAG = 2.6;
+
+  let charges = []; // {id,x,y,q}
+  let nextId = 1;
+  let newSign = 1;
+  let newMag = 3;
+  let lineDensity = 1;
+  let selectedId = null;
+  let draggingId = null;
+  let dragMoved = false;
+  let dragStart = {x:0,y:0};
+
+  let W = 0, H = 0, DPR = 1;
+
+  function getCSS(varName){
+    return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  }
+
+  function resize(){
+    DPR = window.devicePixelRatio || 1;
+    W = chartCard.clientWidth - 8;
+    H = chartCard.clientHeight - 8;
+    canvas.width = Math.round(W*DPR);
+    canvas.height = Math.round(H*DPR);
+    canvas.style.width = W+'px';
+    canvas.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    draw();
+  }
+
+  let resizeTimer = null;
+  function onResize(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 100); }
+  if (window.ResizeObserver) { new ResizeObserver(onResize).observe(chartCard); }
+  window.addEventListener('resize', onResize);
+
+  function chargeRadius(q){ return CHARGE_BASE_R + Math.abs(q)*CHARGE_PER_MAG; }
+
+  function snapToGrid(x,y){
+    return {
+      x: Math.round(x/GRID_SPACING)*GRID_SPACING,
+      y: Math.round(y/GRID_SPACING)*GRID_SPACING
+    };
+  }
+
+  function chargeAt(x,y){
+    for(let i=charges.length-1;i>=0;i--){
+      const c = charges[i];
+      const dx=x-c.x, dy=y-c.y;
+      const r = chargeRadius(c.q)+4;
+      if(dx*dx+dy*dy <= r*r) return c;
+    }
+    return null;
+  }
+
+  // ---------- Field math ----------
+  function E(x,y){
+    let ex=0, ey=0;
+    for(const c of charges){
+      let dx = x-c.x, dy = y-c.y;
+      let r2 = dx*dx+dy*dy;
+      if(r2 < 4) r2 = 4;
+      const r = Math.sqrt(r2);
+      const k = c.q / (r2*r);
+      ex += k*dx;
+      ey += k*dy;
+    }
+    return [ex,ey];
+  }
+
+  function traceLine(startX, startY, forward, sourceSign){
+    const pts = [[startX,startY]];
+    const step = 5;
+    const maxSteps = 500;
+    const margin = 40;
+    let x=startX, y=startY;
+    for(let i=0;i<maxSteps;i++){
+      let [ex,ey] = E(x,y);
+      let mag = Math.hypot(ex,ey);
+      if(mag < 1e-12) break;
+      let dx = ex/mag, dy = ey/mag;
+      if(!forward){ dx=-dx; dy=-dy; }
+      x += dx*step;
+      y += dy*step;
+      pts.push([x,y]);
+      if(x < -margin || x > W+margin || y < -margin || y > H+margin) break;
+      // A line only terminates when it reaches a charge of the OPPOSITE sign
+      // to the one it was seeded from. Same-sign charges just repel the
+      // trajectory (handled naturally by the field itself) - they are never
+      // treated as an endpoint, so lines never falsely "connect" two like charges.
+      let absorbed = false;
+      for(const c of charges){
+        if(Math.sign(c.q) === sourceSign) continue;
+        const rr = chargeRadius(c.q)+3;
+        const ddx = x-c.x, ddy = y-c.y;
+        if(ddx*ddx+ddy*ddy < rr*rr){ absorbed = true; break; }
+      }
+      if(absorbed) break;
+    }
+    return pts;
+  }
+
+  // Finds the direction toward a charge's nearest opposite-sign partner.
+  // Using this (instead of the absolute canvas x-axis) as the reference angle
+  // for seeding means both charges' fans are anchored to the *pair's own
+  // geometry* - so rotating the whole configuration rotates both fans
+  // together in lockstep, instead of drifting apart.
+  function nearestOppositeAngle(c, allCharges){
+    let best = null, bestDist = Infinity;
+    for(const other of allCharges){
+      if(other === c) continue;
+      if(Math.sign(other.q) === Math.sign(c.q)) continue;
+      const dx = other.x-c.x, dy = other.y-c.y;
+      const d2 = dx*dx+dy*dy;
+      if(d2 < bestDist){ bestDist = d2; best = other; }
+    }
+    return best ? Math.atan2(best.y-c.y, best.x-c.x) : null;
+  }
+
+  function buildFieldLines(){
+    const lines = [];
+    for(const c of charges){
+      const n = Math.max(4, Math.round((6 + 4*Math.abs(c.q)) * lineDensity));
+      const seedR = chargeRadius(c.q) + 3;
+      const forward = c.q > 0;
+      const sourceSign = Math.sign(c.q);
+      const axis = nearestOppositeAngle(c, charges);
+      const baseAngle = axis !== null ? axis : 0;
+      // Half-step offset on negative charges so their fan interleaves with
+      // the positive partner's fan instead of exactly overlapping it.
+      const halfStep = forward ? 0 : Math.PI/n;
+      for(let i=0;i<n;i++){
+        const a = baseAngle + halfStep + i*(2*Math.PI/n);
+        const sx = c.x + seedR*Math.cos(a);
+        const sy = c.y + seedR*Math.sin(a);
+        const pts = traceLine(sx, sy, forward, sourceSign);
+        if(pts.length > 2){ lines.push({pts, reverseArrow: !forward}); }
+      }
+    }
+    return lines;
+  }
+
+  // ---------- Drawing ----------
+  function drawGrid(){
+    ctx.strokeStyle = getCSS('--grid-line');
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(let x=0; x<=W; x+=GRID_SPACING){ ctx.moveTo(x+0.5,0); ctx.lineTo(x+0.5,H); }
+    for(let y=0; y<=H; y+=GRID_SPACING){ ctx.moveTo(0,y+0.5); ctx.lineTo(W,y+0.5); }
+    ctx.stroke();
+  }
+
+  function drawArrowhead(p1, p2, color){
+    const dx = p2[0]-p1[0], dy = p2[1]-p1[1];
+    const len = Math.hypot(dx,dy);
+    if(len < 1) return;
+    const ux = dx/len, uy = dy/len;
+    const size = 6.5;
+    const cx = (p1[0]+p2[0])/2, cy = (p1[1]+p2[1])/2;
+    const leftx = cx - uy*size*0.55 - ux*size*0.9;
+    const lefty = cy + ux*size*0.55 - uy*size*0.9;
+    const rightx = cx + uy*size*0.55 - ux*size*0.9;
+    const righty = cy - ux*size*0.55 - uy*size*0.9;
+    ctx.beginPath();
+    ctx.moveTo(cx+ux*size*0.9, cy+uy*size*0.9);
+    ctx.lineTo(leftx,lefty);
+    ctx.lineTo(rightx,righty);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawFieldLines(lines){
+    ctx.strokeStyle = getCSS('--line-color');
+    ctx.lineWidth = 1.3;
+    const arrowColor = getCSS('--arrow-color');
+    for(const line of lines){
+      const pts = line.pts;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.stroke();
+      [0.4, 0.75].forEach(frac=>{
+        const idx = Math.floor(pts.length*frac);
+        if(idx > 1 && idx < pts.length-1){
+          let a = pts[idx-1], b = pts[idx+1];
+          if(line.reverseArrow){ const t=a; a=b; b=t; }
+          drawArrowhead(a,b,arrowColor);
+        }
+      });
+    }
+  }
+
+  function drawCharges(){
+    for(const c of charges){
+      const r = chargeRadius(c.q);
+      const isPos = c.q > 0;
+      const baseColor = isPos ? getCSS('--positive') : getCSS('--negative');
+
+      ctx.beginPath();
+      ctx.arc(c.x,c.y,r,0,2*Math.PI);
+      ctx.fillStyle = baseColor;
+      ctx.shadowColor = 'rgba(44,40,37,0.18)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 1;
+      ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+      if(c.id === selectedId){
+        ctx.beginPath();
+        ctx.arc(c.x,c.y,r+4,0,2*Math.PI);
+        ctx.strokeStyle = getCSS('--accent');
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 ' + Math.max(11, r*0.85) + 'px "DM Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isPos ? '+'+c.q : String(c.q), c.x, c.y+1);
+    }
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    drawGrid();
+    if(charges.length){ drawFieldLines(buildFieldLines()); }
+    drawCharges();
+    emptyState.style.display = charges.length ? 'none' : 'flex';
+  }
+
+  // ---------- Interaction ----------
+  function getPos(evt){
+    const rect = canvas.getBoundingClientRect();
+    const cx = (evt.touches ? evt.touches[0].clientX : evt.clientX) - rect.left;
+    const cy = (evt.touches ? evt.touches[0].clientY : evt.clientY) - rect.top;
+    return {x:cx, y:cy};
+  }
+
+  canvas.addEventListener('mousedown', (evt)=>{
+    const {x,y} = getPos(evt);
+    const hit = chargeAt(x,y);
+    dragMoved = false;
+    dragStart = {x,y};
+    if(hit){
+      draggingId = hit.id;
+    } else {
+      const snapped = snapToGrid(x,y);
+      const c = {id: nextId++, x:snapped.x, y:snapped.y, q: newSign*newMag};
+      charges.push(c);
+      selectedId = c.id;
+      updateSelectedPanel();
+      updateStats();
+      draggingId = null;
+      draw();
+    }
+  });
+
+  window.addEventListener('mousemove', (evt)=>{
+    if(draggingId === null) return;
+    const {x,y} = getPos(evt);
+    if(Math.hypot(x-dragStart.x, y-dragStart.y) > 3) dragMoved = true;
+    const c = charges.find(c=>c.id===draggingId);
+    if(c){
+      c.x = Math.max(0,Math.min(W,x));
+      c.y = Math.max(0,Math.min(H,y));
+      draw();
+    }
+  });
+
+  window.addEventListener('mouseup', ()=>{
+    if(draggingId === null) return;
+    const c = charges.find(c=>c.id===draggingId);
+    if(c && !dragMoved){
+      selectedId = c.id;
+      updateSelectedPanel();
+    } else if(c && dragMoved){
+      const snapped = snapToGrid(c.x,c.y);
+      c.x = snapped.x; c.y = snapped.y;
+      selectedId = c.id;
+      updateSelectedPanel();
+      draw();
+    }
+    draggingId = null;
+  });
+
+  // ---------- Panel: new charge controls ----------
+  const signPos = document.getElementById('signPos');
+  const signNeg = document.getElementById('signNeg');
+  const magSlider = document.getElementById('magSlider');
+  const magVal = document.getElementById('magVal');
+  const previewCharge = document.getElementById('previewCharge');
+
+  function updatePreview(){
+    signPos.classList.toggle('active-pos', newSign===1);
+    signNeg.classList.toggle('active-neg', newSign===-1);
+    magVal.textContent = newMag;
+    const size = (CHARGE_BASE_R + newMag*CHARGE_PER_MAG)*2;
+    previewCharge.style.width = size+'px';
+    previewCharge.style.height = size+'px';
+    previewCharge.style.background = newSign===1 ? getCSS('--positive') : getCSS('--negative');
+    previewCharge.textContent = newSign===1 ? ('+'+newMag) : ('-'+newMag);
+  }
+  signPos.onclick = ()=>{ newSign=1; updatePreview(); };
+  signNeg.onclick = ()=>{ newSign=-1; updatePreview(); };
+  magSlider.oninput = ()=>{ newMag = parseInt(magSlider.value); updatePreview(); };
+  updatePreview();
+
+  const densitySlider = document.getElementById('densitySlider');
+  const densityVal = document.getElementById('densityVal');
+  densitySlider.oninput = ()=>{
+    lineDensity = parseFloat(densitySlider.value);
+    densityVal.textContent = lineDensity.toFixed(1)+'×';
+    draw();
+  };
+
+  // ---------- Panel: selected charge controls ----------
+  const selPanel = document.getElementById('selectedPanel');
+  const selSignPos = document.getElementById('selSignPos');
+  const selSignNeg = document.getElementById('selSignNeg');
+  const selMagSlider = document.getElementById('selMagSlider');
+  const selMagVal = document.getElementById('selMagVal');
+  const removeBtn = document.getElementById('removeBtn');
+
+  function updateSelectedPanel(){
+    const c = charges.find(c=>c.id===selectedId);
+    if(!c){ selPanel.style.display = 'none'; return; }
+    selPanel.style.display = 'block';
+    const isPos = c.q > 0;
+    selSignPos.classList.toggle('active-pos', isPos);
+    selSignNeg.classList.toggle('active-neg', !isPos);
+    selMagSlider.value = Math.abs(c.q);
+    selMagVal.textContent = Math.abs(c.q);
+  }
+
+  selSignPos.onclick = ()=>{
+    const c = charges.find(c=>c.id===selectedId);
+    if(c){ c.q = Math.abs(c.q); updateSelectedPanel(); updateStats(); draw(); }
+  };
+  selSignNeg.onclick = ()=>{
+    const c = charges.find(c=>c.id===selectedId);
+    if(c){ c.q = -Math.abs(c.q); updateSelectedPanel(); updateStats(); draw(); }
+  };
+  selMagSlider.oninput = ()=>{
+    const c = charges.find(c=>c.id===selectedId);
+    if(c){
+      const sign = c.q >= 0 ? 1 : -1;
+      c.q = sign*parseInt(selMagSlider.value);
+      updateSelectedPanel(); updateStats(); draw();
+    }
+  };
+  removeBtn.onclick = ()=>{
+    charges = charges.filter(c=>c.id!==selectedId);
+    selectedId = null;
+    updateSelectedPanel(); updateStats(); draw();
+  };
+
+  document.getElementById('clearBtn').onclick = ()=>{
+    charges = [];
+    selectedId = null;
+    updateSelectedPanel(); updateStats(); draw();
+  };
+
+  function updateStats(){
+    document.getElementById('statCount').textContent = charges.length;
+    const net = charges.reduce((s,c)=>s+c.q,0);
+    document.getElementById('statNet').textContent = (net>0?'+':'')+net;
+  }
+
+  window.addEventListener('keydown', (e)=>{
+    if(e.key === 'Escape'){ selectedId = null; updateSelectedPanel(); draw(); }
+  });
+
+  resize();
+})();
+</script>
+</body>
+</html>
