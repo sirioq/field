@@ -137,6 +137,7 @@ header p.subtitle {
 }
 .toggle-btn:hover { border-color: var(--border-focus); color: var(--text); background: var(--white); }
 .toggle-btn.active-pos { background: var(--positive-bg); border-color: var(--positive); color: var(--positive); }
+.toggle-btn.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-dark); }
 .toggle-btn.active-neg { background: var(--negative-bg); border-color: var(--negative); color: var(--negative); }
 
 /* Range slider */
@@ -297,6 +298,14 @@ input[type=range]::-moz-range-thumb {
         <label>Density <span class="field-val" id="densityVal">1.0×</span></label>
         <input type="range" id="densitySlider" min="0.5" max="2.5" step="0.1" value="1">
       </div>
+      <div class="field">
+        <label>Field law</label>
+        <div class="toggle-group" style="margin-bottom:6px;">
+          <div class="toggle-btn on" id="law2D">2D &nbsp;1/r</div>
+          <div class="toggle-btn" id="law3D">3D &nbsp;1/r²</div>
+        </div>
+        <div class="instructions" id="lawNote"></div>
+      </div>
     </div>
 
     <div class="panel">
@@ -396,87 +405,110 @@ input[type=range]::-moz-range-thumb {
   }
 
   // ---------- Field math ----------
+  // law 1: 2D Coulomb, E ~ 1/r (line charges). Flux is conserved in the plane,
+  //        so line density is exactly proportional to |E|.
+  // law 2: 3D Coulomb, E ~ 1/r^2, viewed in a planar slice.
+  let law = 1;
+
   function E(x,y){
     let ex=0, ey=0;
     for(const c of charges){
-      let dx = x-c.x, dy = y-c.y;
+      const dx = x-c.x, dy = y-c.y;
       let r2 = dx*dx+dy*dy;
       if(r2 < 4) r2 = 4;
-      const r = Math.sqrt(r2);
-      const k = c.q / (r2*r);
-      ex += k*dx;
-      ey += k*dy;
+      const k = c.q / (law===1 ? r2 : r2*Math.sqrt(r2));
+      ex += k*dx; ey += k*dy;
     }
     return [ex,ey];
   }
 
+  // RK4 along the unit field direction. Returns the path and how it ended.
   function traceLine(startX, startY, forward, sourceSign){
     const pts = [[startX,startY]];
-    const step = 5;
-    const maxSteps = 500;
-    const margin = 40;
-    let x=startX, y=startY;
+    const h = 4, maxSteps = 1500, margin = 40, s = forward ? 1 : -1;
+    const dir = (x,y)=>{
+      const [ex,ey] = E(x,y), m = Math.hypot(ex,ey);
+      return m < 1e-12 ? null : [s*ex/m, s*ey/m];
+    };
+    let x=startX, y=startY, end='max';
     for(let i=0;i<maxSteps;i++){
-      let [ex,ey] = E(x,y);
-      let mag = Math.hypot(ex,ey);
-      if(mag < 1e-12) break;
-      let dx = ex/mag, dy = ey/mag;
-      if(!forward){ dx=-dx; dy=-dy; }
-      x += dx*step;
-      y += dy*step;
+      const k1 = dir(x,y); if(!k1){ end='stuck'; break; }
+      const k2 = dir(x+k1[0]*h/2, y+k1[1]*h/2) || k1;
+      const k3 = dir(x+k2[0]*h/2, y+k2[1]*h/2) || k2;
+      const k4 = dir(x+k3[0]*h,   y+k3[1]*h)   || k3;
+      x += h*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6;
+      y += h*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6;
       pts.push([x,y]);
-      if(x < -margin || x > W+margin || y < -margin || y > H+margin) break;
-      // A line only terminates when it reaches a charge of the OPPOSITE sign
-      // to the one it was seeded from. Same-sign charges just repel the
-      // trajectory (handled naturally by the field itself) - they are never
-      // treated as an endpoint, so lines never falsely "connect" two like charges.
-      let absorbed = false;
+      if(x < -margin || x > W+margin || y < -margin || y > H+margin){ end='out'; break; }
+      // Only an opposite-sign charge terminates a line.
       for(const c of charges){
         if(Math.sign(c.q) === sourceSign) continue;
-        const rr = chargeRadius(c.q)+3;
-        const ddx = x-c.x, ddy = y-c.y;
-        if(ddx*ddx+ddy*ddy < rr*rr){ absorbed = true; break; }
+        const rr = chargeRadius(c.q)+3, ddx = x-c.x, ddy = y-c.y;
+        if(ddx*ddx+ddy*ddy < rr*rr){ end='charge'; break; }
       }
-      if(absorbed) break;
+      if(end==='charge') break;
     }
-    return pts;
+    return {pts, end};
   }
 
-  // Finds the direction toward a charge's nearest opposite-sign partner.
-  // Using this (instead of the absolute canvas x-axis) as the reference angle
-  // for seeding means both charges' fans are anchored to the *pair's own
-  // geometry* - so rotating the whole configuration rotates both fans
-  // together in lockstep, instead of drifting apart.
-  function nearestOppositeAngle(c, allCharges){
-    let best = null, bestDist = Infinity;
-    for(const other of allCharges){
-      if(other === c) continue;
-      if(Math.sign(other.q) === Math.sign(c.q)) continue;
-      const dx = other.x-c.x, dy = other.y-c.y;
-      const d2 = dx*dx+dy*dy;
-      if(d2 < bestDist){ bestDist = d2; best = other; }
-    }
-    return best ? Math.atan2(best.y-c.y, best.x-c.x) : null;
-  }
-
+  // Seeding from a flux (stream) function.
+  //   psi(x,y) = sum_i q_i * theta_i(x,y),  theta_i = angle of (x,y) about charge i.
+  // Field lines are contours of psi. psi is multivalued (jumps of 2*pi*q_i), but if
+  // every charge is a whole number of "flux quanta", psi mod PHI is single-valued.
+  // The picture is then the set { psi = phase (mod PHI) }:
+  //   * charge q emits exactly |q|*linesPerUnit lines, so counts are exactly proportional to q
+  //   * lines carry equal flux, so density is the same function of position for every charge
+  //   * the set depends continuously on the charge positions, so nothing jumps when you drag
   function buildFieldLines(){
     const lines = [];
+    const lpu = Math.max(4, 2*Math.round(2.5*lineDensity)); // lines per unit charge (even)
+    const PHI = 2*Math.PI/lpu;
+    const phase = PHI/2;           // keeps lines off the symmetry axes / neutral points
+    const M = 720;                 // samples round each seed circle
+    const TWO_PI = 2*Math.PI;
+    const f = new Float64Array(M+1);
+
     for(const c of charges){
-      const n = Math.max(4, Math.round((6 + 4*Math.abs(c.q)) * lineDensity));
-      const seedR = chargeRadius(c.q) + 3;
-      const forward = c.q > 0;
-      const sourceSign = Math.sign(c.q);
-      const axis = nearestOppositeAngle(c, charges);
-      const baseAngle = axis !== null ? axis : 0;
-      // Half-step offset on negative charges so their fan interleaves with
-      // the positive partner's fan instead of exactly overlapping it.
-      const halfStep = forward ? 0 : Math.PI/n;
-      for(let i=0;i<n;i++){
-        const a = baseAngle + halfStep + i*(2*Math.PI/n);
-        const sx = c.x + seedR*Math.cos(a);
-        const sy = c.y + seedR*Math.sin(a);
-        const pts = traceLine(sx, sy, forward, sourceSign);
-        if(pts.length > 2){ lines.push({pts, reverseArrow: !forward}); }
+      const s = Math.sign(c.q);
+      const others = charges.filter(o=>o!==c);
+      let dmin = Infinity;
+      for(const o of others) dmin = Math.min(dmin, Math.hypot(o.x-c.x, o.y-c.y));
+      const rho = Math.max(2, Math.min(chargeRadius(c.q)+3, 0.4*dmin));
+
+      // Unwrapped s*psi round a small circle about this charge.
+      const th = new Array(others.length), raw = new Array(others.length);
+      for(let k=0;k<=M;k++){
+        const ang = TWO_PI*k/M;
+        const px = c.x + rho*Math.cos(ang), py = c.y + rho*Math.sin(ang);
+        let psi = c.q*ang;
+        for(let j=0;j<others.length;j++){
+          const a = Math.atan2(py-others[j].y, px-others[j].x);
+          if(k===0){ th[j]=a; }
+          else{
+            let d = a-raw[j];
+            if(d > Math.PI) d -= TWO_PI; else if(d < -Math.PI) d += TWO_PI;
+            th[j] += d;
+          }
+          raw[j]=a;
+          psi += others[j].q*th[j];
+        }
+        f[k] = s*psi;
+      }
+
+      // Find where s*psi crosses each level t + m*PHI (outgoing flux only).
+      const t = (((s*phase) % PHI) + PHI) % PHI;
+      for(let k=0;k<M;k++){
+        const lo = Math.floor((f[k]-t)/PHI), hi = Math.floor((f[k+1]-t)/PHI);
+        for(let m=lo+1; m<=hi; m++){
+          const frac = (t + m*PHI - f[k])/(f[k+1]-f[k]);
+          const ang = TWO_PI*(k+frac)/M;
+          const sx = c.x + rho*Math.cos(ang), sy = c.y + rho*Math.sin(ang);
+          const res = traceLine(sx, sy, s>0, s);
+          // A line traced back from a negative charge that lands on a positive one
+          // is already drawn from that positive charge - skip it so nothing is doubled.
+          if(s<0 && res.end==='charge') continue;
+          if(res.pts.length > 2) lines.push({pts: res.pts, reverseArrow: s<0});
+        }
       }
     }
     return lines;
@@ -656,6 +688,20 @@ input[type=range]::-moz-range-thumb {
     densityVal.textContent = lineDensity.toFixed(1)+'×';
     draw();
   };
+
+  const law2D = document.getElementById('law2D');
+  const law3D = document.getElementById('law3D');
+  const lawNote = document.getElementById('lawNote');
+  function updateLaw(){
+    law2D.classList.toggle('on', law===1);
+    law3D.classList.toggle('on', law===2);
+    lawNote.textContent = law===1
+      ? 'Line charges, E ∝ 1/r. Line density is exactly proportional to |E|.'
+      : 'Point charges, E ∝ 1/r² in a plane slice. Line paths are correct, but density cannot represent |E|.';
+  }
+  law2D.onclick = ()=>{ law=1; updateLaw(); draw(); };
+  law3D.onclick = ()=>{ law=2; updateLaw(); draw(); };
+  updateLaw();
 
   // ---------- Panel: selected charge controls ----------
   const selPanel = document.getElementById('selectedPanel');
