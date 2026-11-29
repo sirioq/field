@@ -251,6 +251,26 @@ input[type=range]::-moz-range-thumb {
 
 .sidebar::-webkit-scrollbar { width: 6px; }
 .sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.chart-card canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.toggle-btn, .btn { -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 760px){
+  body { height: 100vh; height: 100dvh; min-height: 0; }
+  header { padding: 10px 16px; }
+  header h1 { font-size: 1.1rem; }
+  header p.subtitle { display: none; }
+  .logo { width: 26px; height: 26px; font-size: 12px; }
+  .app { grid-template-columns: 1fr; grid-template-rows: minmax(0,3fr) minmax(0,2fr); height: auto; flex: 1; min-height: 0; }
+  .chart-area { order: 1; padding: 10px 10px 8px; gap: 8px; }
+  .sidebar { order: 2; border-right: none; border-top: 1px solid var(--border); }
+  .panel { padding: 12px 16px; }
+  .pill { padding: 3px 10px; }
+  .toggle-btn { padding: 10px 12px; }
+  input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; }
+  input[type=range]::-moz-range-thumb { width: 24px; height: 24px; }
+  input[type=range] { height: 6px; margin: 10px 0 8px 0; }
+}
 </style>
 </head>
 <body>
@@ -311,9 +331,9 @@ input[type=range]::-moz-range-thumb {
     <div class="panel">
       <div class="panel-title">How to use</div>
       <div class="instructions">
-        <b>Click</b> an empty spot on the grid to place a charge.<br><br>
-        <b>Drag</b> a charge to move it.<br><br>
-        <b>Click</b> a charge to select, edit, or remove it.
+        <b>Click or tap</b> an empty spot on the grid to place a charge.<br><br>
+        <b>Drag</b> a charge to move it (it snaps to the grid).<br><br>
+        <b>Click or tap</b> a charge to select, edit, or remove it.
       </div>
     </div>
 
@@ -398,7 +418,7 @@ input[type=range]::-moz-range-thumb {
     for(let i=charges.length-1;i>=0;i--){
       const c = charges[i];
       const dx=x-c.x, dy=y-c.y;
-      const r = chargeRadius(c.q)+4;
+      const r = chargeRadius(c.q) + (window.matchMedia('(pointer: coarse)').matches ? 14 : 4);
       if(dx*dx+dy*dy <= r*r) return c;
     }
     return null;
@@ -612,7 +632,7 @@ input[type=range]::-moz-range-thumb {
     return {x:cx, y:cy};
   }
 
-  canvas.addEventListener('mousedown', (evt)=>{
+  canvas.addEventListener('pointerdown', (evt)=>{
     const {x,y} = getPos(evt);
     const hit = chargeAt(x,y);
     dragMoved = false;
@@ -631,7 +651,7 @@ input[type=range]::-moz-range-thumb {
     }
   });
 
-  window.addEventListener('mousemove', (evt)=>{
+  window.addEventListener('pointermove', (evt)=>{
     if(draggingId === null) return;
     const {x,y} = getPos(evt);
     if(Math.hypot(x-dragStart.x, y-dragStart.y) > 3) dragMoved = true;
@@ -643,7 +663,7 @@ input[type=range]::-moz-range-thumb {
     }
   });
 
-  window.addEventListener('mouseup', ()=>{
+  function endDrag(){
     if(draggingId === null) return;
     const c = charges.find(c=>c.id===draggingId);
     if(c && !dragMoved){
@@ -657,7 +677,9 @@ input[type=range]::-moz-range-thumb {
       draw();
     }
     draggingId = null;
-  });
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', ()=>{ draggingId = null; });
 
   // ---------- Panel: new charge controls ----------
   const signPos = document.getElementById('signPos');
